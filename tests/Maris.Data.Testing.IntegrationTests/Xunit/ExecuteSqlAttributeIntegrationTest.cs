@@ -77,8 +77,9 @@ public sealed class ExecuteSqlAttributeIntegrationTest : IDisposable
         Assert.False(Scenarios.TestMethodExecuted);
 
         // xUnit は Before で例外が発生すると、属性の記述順に関係なく、どの属性の After も呼び出さない。
-        // そのため AfterTest の SQL ファイルは実行されず、失敗より前に別の属性でコミットしたデータが残る。
-        Assert.Equal([InsertSql], this.log.CommittedSqlLines);
+        // そのため AfterTest の SQL ファイルは実行されない。
+        // 属性どうしの実行順は保証されないため、 Insert.sql の属性が失敗より前に実行されたかどうかは検証しない。
+        Assert.DoesNotContain(CleanupSql, this.log.CommittedSqlLines);
     }
 
     [Fact]
