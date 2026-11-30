@@ -221,7 +221,7 @@ public void TestMethod()
 - [xunit.v3.extensibility.core][NuGet xUnit v3]
 
   xUnit v3 の拡張機能を開発するためのパッケージです。
-  `Maris.Data.Testing` は xUnit v3 を使用した単体テストプロジェクトでのみ利用できます。
+  `Maris.Data.Testing` は xUnit v3 を使用したテストプロジェクトでのみ利用できます。
 
 ## ライセンス
 

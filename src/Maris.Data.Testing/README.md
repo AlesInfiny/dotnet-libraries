@@ -221,7 +221,7 @@ Values set for other databases are not inherited.
 - [xunit.v3.extensibility.core][NuGet xUnit v3]
 
   The package used for developing xUnit v3 extensions.
-  `Maris.Data.Testing` only supports the unit test project with xUnit v3.
+  `Maris.Data.Testing` only supports the test project with xUnit v3.
 
 ## License
 
