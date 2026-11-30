@@ -1,5 +1,4 @@
-﻿using System.Data.Common;
-using Maris.Data.Testing.Xunit;
+﻿using Maris.Data.Testing.Xunit;
 
 namespace Maris.Data.Testing.IntegrationTests.Xunit;
 
@@ -19,13 +18,13 @@ public sealed class ExecuteSqlAttributeIntegrationTest : IDisposable
     private const string OrdersInsertSql = "INSERT INTO Orders VALUES (1);";
     private const string OrdersCleanupSql = "DELETE FROM Orders;";
 
-    private readonly Func<DbConnection>? originalConnectionFactory = ExecuteSqlSettings.ConnectionFactory;
     private readonly SqlLog log = new();
     private readonly SqlLog ordersLog = new();
 
     public ExecuteSqlAttributeIntegrationTest()
     {
-        ExecuteSqlSettings.ConnectionFactory = () => new RecordingDbConnection(this.log);
+        ExecuteSqlSettings.Reset();
+        ExecuteSqlSettings.AddDefaultDatabase(() => new RecordingDbConnection(this.log));
         ExecuteSqlSettings.AddDatabase(
             Scenarios.OrdersDatabase,
             () => new RecordingDbConnection(this.ordersLog),
@@ -35,8 +34,7 @@ public sealed class ExecuteSqlAttributeIntegrationTest : IDisposable
 
     public void Dispose()
     {
-        ExecuteSqlSettings.ConnectionFactory = this.originalConnectionFactory;
-        ExecuteSqlSettings.RemoveDatabase(Scenarios.OrdersDatabase);
+        ExecuteSqlSettings.Reset();
     }
 
     [Fact]

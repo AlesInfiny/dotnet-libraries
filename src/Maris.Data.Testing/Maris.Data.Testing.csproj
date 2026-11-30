@@ -33,5 +33,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Maris.Data.Testing.Tests" />
+    <InternalsVisibleTo Include="Maris.Data.Testing.IntegrationTests" />
   </ItemGroup>
 </Project>

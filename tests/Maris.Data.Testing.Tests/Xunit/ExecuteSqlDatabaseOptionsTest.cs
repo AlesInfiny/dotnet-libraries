@@ -5,13 +5,13 @@ namespace Maris.Data.Testing.Tests.Xunit;
 public sealed class ExecuteSqlDatabaseOptionsTest
 {
     [Fact]
-    public void Constructor_DefaultValues_AreNull()
+    public void Constructor_DefaultValues_AreLibraryDefaults()
     {
         // Act
         var options = new ExecuteSqlDatabaseOptions();
 
         // Assert
-        Assert.Null(options.TestDataDirectory);
+        Assert.Equal(ExecuteSqlSettings.DefaultTestDataDirectory, options.TestDataDirectory);
         Assert.Null(options.CommandTimeout);
     }
 
@@ -46,33 +46,21 @@ public sealed class ExecuteSqlDatabaseOptionsTest
         Assert.Equal(directory, options.TestDataDirectory);
     }
 
-    [Fact]
-    public void TestDataDirectory_Null_ReturnsNull()
-    {
-        // Arrange
-        var options = new ExecuteSqlDatabaseOptions { TestDataDirectory = "OrdersTestData" };
-
-        // Act
-        options.TestDataDirectory = null;
-
-        // Assert
-        Assert.Null(options.TestDataDirectory);
-    }
-
     [Theory]
+    [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void TestDataDirectory_EmptyOrWhiteSpace_ThrowsArgumentException(string directory)
+    public void TestDataDirectory_NullOrWhiteSpace_ThrowsArgumentException(string? directory)
     {
         // Arrange
         var options = new ExecuteSqlDatabaseOptions();
 
         // Act
-        var action = () => options.TestDataDirectory = directory;
+        var action = () => options.TestDataDirectory = directory!;
 
         // Assert
         Assert.Throws<ArgumentException>("value", action);
-        Assert.Null(options.TestDataDirectory);
+        Assert.Equal(ExecuteSqlSettings.DefaultTestDataDirectory, options.TestDataDirectory);
     }
 
     [Theory]

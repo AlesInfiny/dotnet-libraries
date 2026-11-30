@@ -1,5 +1,4 @@
-﻿using System.Data.Common;
-using System.Reflection;
+﻿using System.Reflection;
 using Maris.Data.Testing.Xunit;
 using Xunit.v3;
 
@@ -15,35 +14,18 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
 
     private static readonly MethodInfo MethodUnderTest = typeof(ExecuteSqlAttributeTest).GetMethod(nameof(Dispose))!;
 
-    private readonly Func<DbConnection>? originalConnectionFactory = ExecuteSqlSettings.ConnectionFactory;
-    private readonly string originalTestDataDirectory = ExecuteSqlSettings.TestDataDirectory;
-    private readonly int? originalCommandTimeout = ExecuteSqlSettings.CommandTimeout;
     private readonly IXunitTest test = Mock.Of<IXunitTest>();
     private readonly List<FakeDbConnection> connections = [];
     private readonly List<FakeDbConnection> ordersConnections = [];
-    private readonly List<string> addedDatabaseNames = [];
 
     public ExecuteSqlAttributeTest()
     {
-        ExecuteSqlSettings.TestDataDirectory = ExecuteSqlSettings.DefaultTestDataDirectory;
-        ExecuteSqlSettings.CommandTimeout = null;
-        ExecuteSqlSettings.ConnectionFactory = () =>
-        {
-            var connection = new FakeDbConnection();
-            this.connections.Add(connection);
-            return connection;
-        };
+        ExecuteSqlSettings.Reset();
     }
 
     public void Dispose()
     {
-        ExecuteSqlSettings.ConnectionFactory = this.originalConnectionFactory;
-        ExecuteSqlSettings.TestDataDirectory = this.originalTestDataDirectory;
-        ExecuteSqlSettings.CommandTimeout = this.originalCommandTimeout;
-        foreach (var name in this.addedDatabaseNames)
-        {
-            ExecuteSqlSettings.RemoveDatabase(name);
-        }
+        ExecuteSqlSettings.Reset();
     }
 
     [Fact]
@@ -72,6 +54,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_BeforeTestPhase_ExecutesSqlFilesInOrderAndCommits()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "Second.sql", "First.sql");
 
         // Act
@@ -90,6 +73,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_AfterTestPhase_DoesNotExecuteSql()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.AfterTest, "First.sql");
 
         // Act
@@ -103,6 +87,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void After_AfterTestPhase_ExecutesSqlFilesAndCommits()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.AfterTest, "First.sql");
 
         // Act
@@ -119,6 +104,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void After_BeforeTestPhase_DoesNotExecuteSql()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql");
 
         // Act
@@ -132,6 +118,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_SqlFileInSubdirectory_ExecutesSqlFile()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, Path.Combine("Sub", "Nested.sql"));
 
         // Act
@@ -146,7 +133,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_TestDataDirectoryChanged_ReadsSqlFileFromChangedDirectory()
     {
         // Arrange
-        ExecuteSqlSettings.TestDataDirectory = Path.Combine(ExecuteSqlSettings.DefaultTestDataDirectory, "Sub");
+        this.AddDefaultDatabase(options => options.TestDataDirectory = Path.Combine(ExecuteSqlSettings.DefaultTestDataDirectory, "Sub"));
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "Nested.sql");
 
         // Act
@@ -161,6 +148,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_CommandTimeoutIsNull_UsesProviderDefault()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql", "Second.sql");
 
         // Act
@@ -177,7 +165,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_CommandTimeoutSet_AppliesToAllCommands(int commandTimeout)
     {
         // Arrange
-        ExecuteSqlSettings.CommandTimeout = commandTimeout;
+        this.AddDefaultDatabase(options => options.CommandTimeout = commandTimeout);
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql", "Second.sql");
 
         // Act
@@ -192,12 +180,12 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_SqlCommandFails_RollsBackAndRethrows()
     {
         // Arrange
-        ExecuteSqlSettings.ConnectionFactory = () =>
+        ExecuteSqlSettings.AddDefaultDatabase(() =>
         {
             var connection = new FakeDbConnection { FailingCommandText = File.ReadAllText(Path.Combine(ExecuteSqlSettings.DefaultTestDataDirectory, "Second.sql")) };
             this.connections.Add(connection);
             return connection;
-        };
+        });
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql", "Second.sql");
 
         // Act
@@ -216,6 +204,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_SqlFileNotFound_ThrowsFileNotFoundExceptionWithoutConnecting()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql", "NotFound.sql");
 
         // Act
@@ -231,6 +220,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_WhiteSpaceOnlySqlFile_SkipsSqlFile()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "Whitespace.sql", "First.sql");
 
         // Act
@@ -245,6 +235,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_AllSqlFilesAreWhiteSpaceOnly_DoesNotConnect()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "Whitespace.sql");
 
         // Act
@@ -258,7 +249,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_NoSqlFiles_DoesNotConnect()
     {
         // Arrange
-        ExecuteSqlSettings.ConnectionFactory = null;
+        // 既定のデータベースが登録されていなくても、 SQL ファイルがなければ例外にしない。
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest);
 
         // Act
@@ -269,10 +260,11 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     }
 
     [Fact]
-    public void Before_ConnectionFactoryIsNotSet_ThrowsInvalidOperationException()
+    public void Before_DefaultDatabaseNotRegistered_ThrowsInvalidOperationException()
     {
         // Arrange
-        ExecuteSqlSettings.ConnectionFactory = null;
+        // 名前付きのデータベースを登録していても、既定のデータベースの代わりには使用しない。
+        this.AddOrdersDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql");
 
         // Act
@@ -280,14 +272,15 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
 
         // Assert
         var exception = Assert.Throws<InvalidOperationException>(action);
-        Assert.Contains(nameof(ExecuteSqlSettings.ConnectionFactory), exception.Message);
+        Assert.Contains(nameof(ExecuteSqlSettings.AddDefaultDatabase), exception.Message);
+        Assert.Empty(this.ordersConnections);
     }
 
     [Fact]
-    public void Before_ConnectionFactoryReturnsNull_ThrowsInvalidOperationException()
+    public void Before_DefaultConnectionFactoryReturnsNull_ThrowsInvalidOperationException()
     {
         // Arrange
-        ExecuteSqlSettings.ConnectionFactory = () => null!;
+        ExecuteSqlSettings.AddDefaultDatabase(() => null!);
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql");
 
         // Act
@@ -295,13 +288,14 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
 
         // Assert
         var exception = Assert.Throws<InvalidOperationException>(action);
-        Assert.Contains(nameof(ExecuteSqlSettings.ConnectionFactory), exception.Message);
+        Assert.Contains("既定のデータベース", exception.Message);
     }
 
     [Fact]
     public void Before_DatabaseSpecified_ExecutesSqlFilesOnNamedDatabase()
     {
         // Arrange
+        this.AddDefaultDatabase();
         this.AddOrdersDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql") { Database = OrdersDatabase };
 
@@ -320,6 +314,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void After_DatabaseSpecified_ExecutesSqlFilesOnNamedDatabase()
     {
         // Arrange
+        this.AddDefaultDatabase();
         this.AddOrdersDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.AfterTest, "First.sql") { Database = OrdersDatabase };
 
@@ -333,10 +328,9 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     }
 
     [Fact]
-    public void Before_DatabaseSpecifiedAndConnectionFactoryIsNotSet_ExecutesSqlFilesOnNamedDatabase()
+    public void Before_DatabaseSpecifiedAndDefaultDatabaseNotRegistered_ExecutesSqlFilesOnNamedDatabase()
     {
         // Arrange
-        ExecuteSqlSettings.ConnectionFactory = null;
         this.AddOrdersDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql") { Database = OrdersDatabase };
 
@@ -348,28 +342,32 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     }
 
     [Fact]
-    public void Before_DatabaseWithoutOptions_UsesGlobalTestDataDirectoryAndCommandTimeout()
+    public void Before_DatabaseWithoutOptions_DoesNotInheritDefaultDatabaseSettings()
     {
         // Arrange
-        ExecuteSqlSettings.TestDataDirectory = Path.Combine(ExecuteSqlSettings.DefaultTestDataDirectory, "Sub");
-        ExecuteSqlSettings.CommandTimeout = 60;
+        this.AddDefaultDatabase(options =>
+        {
+            options.TestDataDirectory = Path.Combine(ExecuteSqlSettings.DefaultTestDataDirectory, "Sub");
+            options.CommandTimeout = 60;
+        });
         this.AddOrdersDatabase();
-        var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "Nested.sql") { Database = OrdersDatabase };
+        var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql") { Database = OrdersDatabase };
 
         // Act
         attribute.Before(MethodUnderTest, this.test);
 
         // Assert
+        // 既定のデータベースの設定は引き継がず、ライブラリの既定値を使用する。
         var connection = Assert.Single(this.ordersConnections);
-        Assert.Equal([NestedSql], connection.ExecutedCommandTexts.Select(NormalizeNewLine));
-        Assert.Equal([60], connection.ExecutedCommandTimeouts);
+        Assert.Equal([FirstSql], connection.ExecutedCommandTexts.Select(NormalizeNewLine));
+        Assert.Equal([FakeDbCommand.DefaultCommandTimeout], connection.ExecutedCommandTimeouts);
     }
 
     [Fact]
     public void Before_DatabaseWithOptions_UsesDatabaseTestDataDirectoryAndCommandTimeout()
     {
         // Arrange
-        ExecuteSqlSettings.CommandTimeout = 60;
+        this.AddDefaultDatabase(options => options.CommandTimeout = 60);
         this.AddOrdersDatabase(options =>
         {
             options.TestDataDirectory = Path.Combine(ExecuteSqlSettings.DefaultTestDataDirectory, "Sub");
@@ -387,7 +385,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
         Assert.Equal([NestedSql], ordersConnection.ExecutedCommandTexts.Select(NormalizeNewLine));
         Assert.Equal([600], ordersConnection.ExecutedCommandTimeouts);
 
-        // データベースごとの設定は、既定のデータベースに影響しない。
+        // 名前付きのデータベースの設定は、既定のデータベースに影響しない。
         var defaultConnection = Assert.Single(this.connections);
         Assert.Equal([FirstSql], defaultConnection.ExecutedCommandTexts.Select(NormalizeNewLine));
         Assert.Equal([60], defaultConnection.ExecutedCommandTimeouts);
@@ -397,6 +395,7 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_DatabaseNotRegistered_ThrowsInvalidOperationExceptionWithoutConnecting()
     {
         // Arrange
+        this.AddDefaultDatabase();
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql") { Database = OrdersDatabase };
 
         // Act
@@ -412,7 +411,6 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
     public void Before_NamedConnectionFactoryReturnsNull_ThrowsInvalidOperationException()
     {
         // Arrange
-        this.addedDatabaseNames.Add(OrdersDatabase);
         ExecuteSqlSettings.AddDatabase(OrdersDatabase, () => null!);
         var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql") { Database = OrdersDatabase };
 
@@ -426,9 +424,20 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
 
     private static string NormalizeNewLine(string sql) => sql.Replace("\r\n", "\n").TrimEnd('\n');
 
+    private void AddDefaultDatabase(Action<ExecuteSqlDatabaseOptions>? configure = null)
+    {
+        ExecuteSqlSettings.AddDefaultDatabase(
+            () =>
+            {
+                var connection = new FakeDbConnection();
+                this.connections.Add(connection);
+                return connection;
+            },
+            configure);
+    }
+
     private void AddOrdersDatabase(Action<ExecuteSqlDatabaseOptions>? configure = null)
     {
-        this.addedDatabaseNames.Add(OrdersDatabase);
         ExecuteSqlSettings.AddDatabase(
             OrdersDatabase,
             () =>

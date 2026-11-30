@@ -37,8 +37,9 @@ dotnet add package Maris.Data.Testing
     </ItemGroup>
     ```
 
-1. テストの実行前に、 `Maris.Data.Testing.Xunit.ExecuteSqlSettings.ConnectionFactory` へ、オープンしていない新しい `DbConnection` を作成する処理を設定します。
-   [アセンブリフィクスチャー][xUnit assembly fixture] で設定すると、テストの実行前に一度だけ設定できます。
+1. テストの実行前に、 `Maris.Data.Testing.Xunit.ExecuteSqlSettings.AddDefaultDatabase` で既定のデータベースを登録します。
+   第 1 引数には、オープンしていない新しい `DbConnection` を作成する処理を指定します。
+   [アセンブリフィクスチャー][xUnit assembly fixture] で登録すると、テストの実行前に一度だけ登録できます。
 
     ```csharp title="DatabaseFixture.cs"
     using Maris.Data.Testing.Xunit;
@@ -54,7 +55,7 @@ dotnet add package Maris.Data.Testing
         public DatabaseFixture()
         {
             var connectionString = "...";
-            ExecuteSqlSettings.ConnectionFactory = () => new SqlConnection(connectionString);
+            ExecuteSqlSettings.AddDefaultDatabase(() => new SqlConnection(connectionString));
         }
     }
     ```
@@ -84,7 +85,7 @@ dotnet add package Maris.Data.Testing
 ## 複数のデータベースを使用する場合
 
 `ExecuteSqlSettings.AddDatabase` で名前付きのデータベースを登録し、属性の `Database` プロパティに名前を指定します。
-`Database` を指定しない属性は、 `ExecuteSqlSettings.ConnectionFactory` で設定した既定のデータベースに対して SQL ファイルを実行します。
+`Database` を指定しない属性は、 `ExecuteSqlSettings.AddDefaultDatabase` で登録した既定のデータベースに対して SQL ファイルを実行します。
 
 ```csharp title="DatabaseFixture.cs"
 public class DatabaseFixture
@@ -92,7 +93,14 @@ public class DatabaseFixture
     public DatabaseFixture()
     {
         // 既定のデータベース
-        ExecuteSqlSettings.ConnectionFactory = () => new SqlConnection(mainConnectionString);
+        ExecuteSqlSettings.AddDefaultDatabase(
+            () => new SqlConnection(mainConnectionString),
+            options =>
+            {
+                options.CommandTimeout = 120;
+
+                // TestDataDirectory は設定していないため、出力フォルダー直下の TestData フォルダーを使用します。
+            });
 
         // 名前付きのデータベース
         ExecuteSqlSettings.AddDatabase(
@@ -100,9 +108,10 @@ public class DatabaseFixture
             () => new SqlConnection(ordersConnectionString),
             options =>
             {
-                // 設定しなかった項目には ExecuteSqlSettings の値を使用します。
                 options.TestDataDirectory = "TestData/Orders";
-                options.CommandTimeout = 120;
+
+                // CommandTimeout は設定していないため、プロバイダーの既定値を使用します。
+                // 既定のデータベースに設定した 120 は引き継ぎません。
             });
     }
 }
@@ -127,12 +136,31 @@ public void TestMethod()
 - データベースの名前は大文字と小文字を区別します。
   名前の誤記を防ぐため、名前は定数として定義して使用することを推奨します。
 - 登録されていない名前を指定した場合は、 SQL ファイルの実行時に例外が発生し、テストは失敗します。
-- 同じ名前のデータベースを重複して登録すると、例外が発生します。
-  登録を削除するには `ExecuteSqlSettings.RemoveDatabase` を使用します。
-- `AddDatabase` の第 3 引数で、データベースごとに SQL ファイルの基準フォルダー（ `TestDataDirectory` ）とコマンドのタイムアウト時間（ `CommandTimeout` ）を設定できます。
-  設定しなかった項目には、 `ExecuteSqlSettings` の値を使用します。
+- `Database` を指定しない属性を実行したときに既定のデータベースが登録されていない場合も、例外が発生し、テストは失敗します。
+  名前付きのデータベースだけを使用する場合は、 `Database` を指定しない属性を使用しないでください。
+- 既定のデータベースを 2 回登録した場合や、同じ名前のデータベースを重複して登録した場合は、例外が発生します。
+- `AddDefaultDatabase` と `AddDatabase` を呼び出す順序に制約はありません。
+- データベースごとの設定は [データベースごとの設定](#データベースごとの設定) を参照してください。
 - データベースをまたいだトランザクションには対応していません。
   詳しくは [注意事項](#注意事項) を参照してください。
+
+## データベースごとの設定
+
+`AddDefaultDatabase` の第 2 引数、 `AddDatabase` の第 3 引数で、データベースごとに以下の項目を設定できます。
+設定しなかった項目には、ライブラリの既定値を使用します。
+ほかのデータベースに設定した値は引き継ぎません。
+
+- `TestDataDirectory`
+
+  SQL ファイルの基準フォルダーです。
+  既定値は出力フォルダー直下の `TestData` フォルダー（ `ExecuteSqlSettings.DefaultTestDataDirectory` ）です。
+  相対パスを設定した場合は、カレントディレクトリではなく出力フォルダーを基準に解決します。
+
+- `CommandTimeout`
+
+  SQL ファイルを実行するコマンドのタイムアウト時間（秒）です。
+  既定値は `null` で、 ADO.NET プロバイダーの既定値（ SqlClient の場合は 30 秒）を使用します。
+  大量のテストデータを投入する場合は、必要に応じて大きな値を設定してください。
 
 ## 動作仕様
 
@@ -173,12 +201,6 @@ public void TestMethod()
 - 各 SQL ファイルの内容は、 1 つのコマンドとして実行します。
   SQL Server の `GO` のような、データベース固有のバッチ区切りには対応していません。必要に応じてファイルを分割してください。
 - 空白のみのファイルは実行しません。
-- SQL ファイルの基準フォルダーは `ExecuteSqlSettings.TestDataDirectory` で変更できます。
-  既定値は出力フォルダー直下の `TestData` フォルダーです。
-  相対パスを設定した場合は、カレントディレクトリではなく出力フォルダーを基準に解決します。
-- SQL ファイルを実行するコマンドのタイムアウト時間（秒）は `ExecuteSqlSettings.CommandTimeout` で変更できます。
-  既定値は `null` で、 ADO.NET プロバイダーの既定値（ SqlClient の場合は 30 秒）を使用します。
-  大量のテストデータを投入する場合は、必要に応じて大きな値を設定してください。
 
 ## 注意事項
 

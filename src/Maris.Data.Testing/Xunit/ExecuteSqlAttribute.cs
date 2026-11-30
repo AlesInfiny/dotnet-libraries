@@ -7,11 +7,13 @@ namespace Maris.Data.Testing.Xunit;
 ///  テストメソッドの実行前または実行後に、指定した SQL ファイルを実行します。
 /// </summary>
 /// <remarks>
-///  <see cref="Database"/> を指定しない場合、データベース接続は <see cref="ExecuteSqlSettings.ConnectionFactory"/> から取得します。
+///  <see cref="Database"/> を指定しない場合は、
+///  <see cref="ExecuteSqlSettings.AddDefaultDatabase(Func{System.Data.Common.DbConnection}, Action{ExecuteSqlDatabaseOptions}?)"/>
+///  で登録した既定のデータベースの設定を使用します。
 ///  <see cref="Database"/> を指定した場合は、
 ///  <see cref="ExecuteSqlSettings.AddDatabase(string, Func{System.Data.Common.DbConnection}, Action{ExecuteSqlDatabaseOptions}?)"/>
 ///  で登録した、同じ名前のデータベースの設定を使用します。
-///  SQL ファイルのパスは、 SQL ファイルの基準フォルダー（既定は <see cref="ExecuteSqlSettings.TestDataDirectory"/> ）からの相対パスで指定します。
+///  SQL ファイルのパスは、データベースごとに設定した SQL ファイルの基準フォルダー（既定は <see cref="ExecuteSqlSettings.DefaultTestDataDirectory"/> ）からの相対パスで指定します。
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class ExecuteSqlAttribute : BeforeAfterTestAttribute
@@ -46,7 +48,10 @@ public sealed class ExecuteSqlAttribute : BeforeAfterTestAttribute
     ///  名前は
     ///  <see cref="ExecuteSqlSettings.AddDatabase(string, Func{System.Data.Common.DbConnection}, Action{ExecuteSqlDatabaseOptions}?)"/>
     ///  で登録したものを指定します。大文字と小文字を区別します。
-    ///  登録されていない名前を指定した場合、 SQL ファイルの実行時に例外が発生し、テストは失敗します。
+    ///  <see langword="null"/> の場合は、
+    ///  <see cref="ExecuteSqlSettings.AddDefaultDatabase(Func{System.Data.Common.DbConnection}, Action{ExecuteSqlDatabaseOptions}?)"/>
+    ///  で登録した既定のデータベースを使用します。
+    ///  指定したデータベースが登録されていない場合、 SQL ファイルの実行時に例外が発生し、テストは失敗します。
     /// </remarks>
     public string? Database { get; set; }
 
@@ -89,8 +94,8 @@ public sealed class ExecuteSqlAttribute : BeforeAfterTestAttribute
     ///  いずれかの SQL ファイルの実行に失敗した場合、トランザクションはロールバックされます。
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    ///  <see cref="Database"/> で指定したデータベースが登録されていないか、
-    ///  データベース接続を作成する処理が設定されていないか、 <see langword="null"/> を返しました。
+    ///  <see cref="Database"/> で指定したデータベース（未指定の場合は既定のデータベース）が登録されていないか、
+    ///  データベース接続を作成する処理が <see langword="null"/> を返しました。
     /// </exception>
     /// <exception cref="FileNotFoundException">SQL ファイルが見つかりません。</exception>
     private void Execute()
@@ -115,7 +120,7 @@ public sealed class ExecuteSqlAttribute : BeforeAfterTestAttribute
 
         using var connection = database.ConnectionFactory()
             ?? throw new InvalidOperationException(this.Database is null
-                ? $"{nameof(ExecuteSqlSettings)}.{nameof(ExecuteSqlSettings.ConnectionFactory)} が null を返しました。"
+                ? "既定のデータベースの接続を作成する処理が null を返しました。"
                 : $"名前 '{this.Database}' のデータベースの接続を作成する処理が null を返しました。");
         connection.Open();
 

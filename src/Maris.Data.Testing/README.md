@@ -38,7 +38,8 @@ dotnet add package Maris.Data.Testing
     </ItemGroup>
     ```
 
-1. Before any test runs, set `Maris.Data.Testing.Xunit.ExecuteSqlSettings.ConnectionFactory` to a function that creates a new, unopened `DbConnection`.
+1. Before any test runs, register the default database by `Maris.Data.Testing.Xunit.ExecuteSqlSettings.AddDefaultDatabase`.
+   Pass a function that creates a new, unopened `DbConnection` as the first argument.
    An [assembly fixture][xUnit assembly fixture] is a good place to do this.
 
     ```csharp title="DatabaseFixture.cs"
@@ -55,7 +56,7 @@ dotnet add package Maris.Data.Testing
         public DatabaseFixture()
         {
             var connectionString = "...";
-            ExecuteSqlSettings.ConnectionFactory = () => new SqlConnection(connectionString);
+            ExecuteSqlSettings.AddDefaultDatabase(() => new SqlConnection(connectionString));
         }
     }
     ```
@@ -85,7 +86,7 @@ dotnet add package Maris.Data.Testing
 ## Using multiple databases
 
 Register a named database by `ExecuteSqlSettings.AddDatabase`, and specify the name in the `Database` property of the attribute.
-The attributes without `Database` execute the SQL files on the default database configured by `ExecuteSqlSettings.ConnectionFactory`.
+The attributes without `Database` execute the SQL files on the default database registered by `ExecuteSqlSettings.AddDefaultDatabase`.
 
 ```csharp title="DatabaseFixture.cs"
 public class DatabaseFixture
@@ -93,7 +94,14 @@ public class DatabaseFixture
     public DatabaseFixture()
     {
         // The default database
-        ExecuteSqlSettings.ConnectionFactory = () => new SqlConnection(mainConnectionString);
+        ExecuteSqlSettings.AddDefaultDatabase(
+            () => new SqlConnection(mainConnectionString),
+            options =>
+            {
+                options.CommandTimeout = 120;
+
+                // TestDataDirectory is not set, so the TestData folder in the output directory is used.
+            });
 
         // A named database
         ExecuteSqlSettings.AddDatabase(
@@ -101,9 +109,10 @@ public class DatabaseFixture
             () => new SqlConnection(ordersConnectionString),
             options =>
             {
-                // The values of ExecuteSqlSettings are used for the items not set.
                 options.TestDataDirectory = "TestData/Orders";
-                options.CommandTimeout = 120;
+
+                // CommandTimeout is not set, so the default of the provider is used.
+                // The value 120 set for the default database is not inherited.
             });
     }
 }
@@ -128,12 +137,31 @@ public void TestMethod()
 - Database names are case-sensitive.
   To avoid typos, it is recommended to define the names as constants.
 - If a name that is not registered is specified, an exception is thrown when the SQL files are executed, and the test fails.
-- Registering a database with a name that is already registered throws an exception.
-  Use `ExecuteSqlSettings.RemoveDatabase` to remove a registration.
-- The third parameter of `AddDatabase` configures the base folder of the SQL files (`TestDataDirectory`) and the command timeout (`CommandTimeout`) for each database.
-  The values of `ExecuteSqlSettings` are used for the items not set.
+- If an attribute without `Database` is executed and the default database is not registered, an exception is also thrown, and the test fails.
+  If you use only named databases, do not use attributes without `Database`.
+- Registering the default database twice, or registering a database with a name that is already registered, throws an exception.
+- `AddDefaultDatabase` and `AddDatabase` can be called in any order.
+- See [Per-database settings](#per-database-settings) for the settings of each database.
 - Transactions across databases are not supported.
   See [Notes](#notes) for details.
+
+## Per-database settings
+
+The second parameter of `AddDefaultDatabase` and the third parameter of `AddDatabase` configure the following items for each database.
+The library defaults are used for the items not set.
+Values set for other databases are not inherited.
+
+- `TestDataDirectory`
+
+  The base folder of the SQL files.
+  The default is the `TestData` folder in the output directory (`ExecuteSqlSettings.DefaultTestDataDirectory`).
+  A relative path is resolved against the output directory, not the current directory.
+
+- `CommandTimeout`
+
+  The command timeout (in seconds) for executing the SQL files.
+  The default is `null`, which uses the default of the ADO.NET provider (30 seconds for SqlClient).
+  Set a larger value if needed, for example when inserting a large amount of test data.
 
 ## Behavior
 
@@ -174,12 +202,6 @@ public void TestMethod()
 - The content of each SQL file is executed as a single command.
   Database-specific batch separators such as `GO` in SQL Server are not supported. Split such SQL into separate files.
 - Files containing only white space are skipped.
-- The base folder of the SQL files can be changed by `ExecuteSqlSettings.TestDataDirectory`.
-  The default is the `TestData` folder in the output directory.
-  A relative path is resolved against the output directory, not the current directory.
-- The command timeout (in seconds) for executing the SQL files can be changed by `ExecuteSqlSettings.CommandTimeout`.
-  The default is `null`, which uses the default of the ADO.NET provider (30 seconds for SqlClient).
-  Set a larger value if needed, for example when inserting a large amount of test data.
 
 ## Notes
 
