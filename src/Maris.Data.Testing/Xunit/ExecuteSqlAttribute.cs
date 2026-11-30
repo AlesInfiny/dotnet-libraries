@@ -14,6 +14,7 @@ namespace Maris.Data.Testing.Xunit;
 ///  <see cref="ExecuteSqlSettings.AddDatabase(string, Func{System.Data.Common.DbConnection}, Action{ExecuteSqlDatabaseOptions}?)"/>
 ///  で登録した、同じ名前のデータベースの設定を使用します。
 ///  SQL ファイルのパスは、データベースごとに設定した SQL ファイルの基準フォルダー（既定は <see cref="ExecuteSqlSettings.DefaultTestDataDirectory"/> ）からの相対パスで指定します。
+///  絶対パスを指定した場合は、 SQL ファイルの実行時に例外が発生し、テストは失敗します。
 /// </remarks>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class ExecuteSqlAttribute : BeforeAfterTestAttribute
@@ -97,6 +98,7 @@ public sealed class ExecuteSqlAttribute : BeforeAfterTestAttribute
     ///  <see cref="Database"/> で指定したデータベース（未指定の場合は既定のデータベース）が登録されていないか、
     ///  データベース接続を作成する処理が <see langword="null"/> を返しました。
     /// </exception>
+    /// <exception cref="ArgumentException">SQL ファイルのパスが絶対パスです。</exception>
     /// <exception cref="FileNotFoundException">SQL ファイルが見つかりません。</exception>
     private void Execute()
     {

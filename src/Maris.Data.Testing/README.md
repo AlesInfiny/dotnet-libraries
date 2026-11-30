@@ -165,6 +165,8 @@ Values set for other databases are not inherited.
 
 ## Behavior
 
+- The paths of the SQL files must be relative to the base folder of the SQL files (`TestDataDirectory`).
+  If an absolute path is specified, an exception is thrown before connecting to the database, and the test fails.
 - The SQL files specified in one attribute are executed in the specified order within one transaction.
   If any of them fails, the transaction is rolled back and the test fails.
 - When multiple attributes with the same timing are added, the execution order among the attributes is not guaranteed.

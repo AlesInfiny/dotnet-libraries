@@ -23,6 +23,19 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
         ExecuteSqlSettings.Reset();
     }
 
+    public static TheoryData<string> RootedSqlFilePaths()
+    {
+        return
+        [
+
+            // 実在するファイルの絶対パスでも、相対パスでなければ例外にする。
+            Path.Combine(ExecuteSqlSettings.DefaultTestDataDirectory, "First.sql"),
+
+            // ルートから始まるパス（ Windows ではドライブ相対）も相対パスとして扱わない。
+            "/First.sql",
+        ];
+    }
+
     public void Dispose()
     {
         ExecuteSqlSettings.Reset();
@@ -213,6 +226,23 @@ public sealed class ExecuteSqlAttributeTest : IDisposable
         // Assert
         var exception = Assert.Throws<FileNotFoundException>(action);
         Assert.Equal(Path.Combine(ExecuteSqlSettings.DefaultTestDataDirectory, "NotFound.sql"), exception.FileName);
+        Assert.Empty(this.connections);
+    }
+
+    [Theory]
+    [MemberData(nameof(RootedSqlFilePaths))]
+    public void Before_RootedSqlFilePath_ThrowsArgumentExceptionWithoutConnecting(string sqlFile)
+    {
+        // Arrange
+        this.AddDefaultDatabase();
+        var attribute = new ExecuteSqlAttribute(SqlExecutionPhase.BeforeTest, "First.sql", sqlFile);
+
+        // Act
+        var action = () => attribute.Before(MethodUnderTest, this.test);
+
+        // Assert
+        var exception = Assert.Throws<ArgumentException>("sqlFile", action);
+        Assert.Contains($"'{sqlFile}'", exception.Message);
         Assert.Empty(this.connections);
     }
 
